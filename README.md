@@ -1,0 +1,168 @@
+# flakeguard
+
+Checks whether the GitHub accounts whose code your flake executes at build time have changed hands.
+
+```
+$ flakeguard
+
+BLOCKED
+
+x some-tool  github:vasya/tool
+   account vasya was created 2026-07-01, but the pin references a commit from 2024-03-11
+   this name changed hands: do not update this input until you have
+   verified it manually
+```
+
+## Why
+
+A line like `inputs.foo.url = "github:someone/foo"` means that on every build
+Nix downloads someone else's code and runs it. A typical NixOS configuration
+accumulates 10-30 such repositories once transitive inputs are counted.
+
+GitHub lets people rename their account, and the old name is **released** when
+they do. Anyone can then claim it and create a repository under the same name.
+This is called repojacking, and GitHub's protection against it has been
+bypassed at least four times.
+
+## What flakeguard does NOT solve, and why that matters
+
+`flake.lock` stores a `narHash` for every input: a checksum of its contents.
+Nix verifies it. **While the lock file is untouched, code cannot be
+substituted** — the hash will not match and the build fails.
+
+This deserves saying plainly, because descriptions of "flake.lock auditing"
+tend to skip over it. Nix protects you better than it first appears.
+
+The window opens at exactly one moment: `nix flake update`. That is when Nix
+fetches fresh code, computes a **new** hash, and overwrites the old one. There
+is nothing to verify against at that point — trust is extended in advance to
+whatever sits at the address right now.
+
+And this is all Nix tells you about it:
+
+```
+- Updated input 'some-tool':
+    'github:vasya/tool/abc123' (2024-03-11)
+  -> 'github:vasya/tool/def456' (2026-07-28)
+```
+
+Not a word about the account having changed owner in the meantime.
+
+**So flakeguard is not a lock file audit. It is a check on the update, before
+you accept it.**
+
+## Rules
+
+There are deliberately few. A tool that emits two dozen warnings on a healthy
+config gets switched off within a week, and then it protects nobody.
+
+| Rule | Level | Meaning |
+|---|---|---|
+| `owner_reborn` | critical | The owner's account was created **after** the commit you pin. Physically impossible, so the name changed hands. |
+| `repo_gone` | critical | The repository is gone: deleted or made private. The namespace is free to claim. |
+| `owner_gone` | critical | The repository responds but the owner account does not exist. |
+| `moved` | warn | The repository was renamed. The old address is unclaimed right now: repin before someone else takes it. |
+| `archived` | warn | Archived by its author: no more security updates will land. |
+| `stale` | info | The pin has not moved in a long time. |
+
+`owner_reborn` is the one that matters. The rest are useful, but that rule is
+what actually catches the attack.
+
+## Install
+
+```bash
+nix run github:notzorua/flakeguard          # one-off
+nix profile install github:notzorua/flakeguard
+```
+
+Or from source. There are no external dependencies, only the Go standard
+library:
+
+```bash
+go build -o flakeguard .
+```
+
+## Token
+
+Without a token GitHub allows 60 requests per hour per IP, which is not
+enough. With one, 5000.
+
+```bash
+export GITHUB_TOKEN=$(gh auth token)
+```
+
+flakeguard also tries `gh auth token` itself when the variable is unset.
+Responses are cached for 24 hours under `~/.cache/flakeguard`.
+
+## Usage
+
+```bash
+flakeguard                                    # check ./flake.lock
+flakeguard /path/to/config                    # or the directory holding it
+flakeguard --diff flake.lock.bak flake.lock   # only inputs that changed
+flakeguard --json --strict                    # for CI
+```
+
+| Flag | |
+|---|---|
+| `--diff FILE` | check only what changed relative to `FILE` |
+| `--strict` | treat `warn` as a failure, not just `critical` |
+| `--allow a,b` | skip these inputs |
+| `--stale-days N` | threshold for `stale` (0 disables) |
+| `-v` | print a report even when everything is clean |
+| `--json` | machine-readable output |
+
+Exit codes: `0` clean, `1` the tool failed, `2` a problem was found.
+
+## Wiring it into a NixOS rebuild
+
+The point is to sit between the update and the build:
+
+```bash
+nixupd() {
+  local dir=~/nixos-configuration
+  cp "$dir/flake.lock" "$dir/flake.lock.bak"
+  nix flake update --flake "$dir"
+
+  if ! flakeguard --diff "$dir/flake.lock.bak" "$dir/flake.lock"; then
+    mv "$dir/flake.lock.bak" "$dir/flake.lock"
+    echo "Update rolled back."
+    return 1
+  fi
+
+  rm "$dir/flake.lock.bak"
+  git -C "$dir" add -A
+  nixos-rebuild switch --flake "$dir"
+}
+```
+
+Note that it never asks for confirmation. A `continue? [y/N]` prompt gets
+answered on autopilot, especially at 1am. If a finding is serious enough to
+mention, it is serious enough to simply stop on. Deliberate overrides go
+through `--allow`.
+
+## In CI
+
+```yaml
+- uses: actions/checkout@v4
+- run: nix run github:notzorua/flakeguard -- --strict
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+Most useful alongside automated dependency updates: a bot opens the PR,
+flakeguard blocks it if an input now resolves to a hijacked address.
+
+## Limitations
+
+- Only `github` inputs are checked. Others (`gitlab`, `sourcehut`,
+  `git+https`, tarballs) are listed explicitly as unchecked rather than
+  silently passed over.
+- If the network or the API is unavailable, flakeguard exits `1`, not `0`.
+  Silently skipping a security check is worse than failing loudly.
+- `moved` fires on benign renames too. That is deliberate: after a rename the
+  old address really is unclaimed.
+
+## License
+
+MIT
