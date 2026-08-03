@@ -106,6 +106,7 @@ flakeguard --json --strict                    # for CI
 | Flag | |
 |---|---|
 | `--diff FILE` | check only what changed relative to `FILE` |
+| `--full-every N` | in `--diff` mode, escalate to a full scan every N days (default 7, 0 disables) |
 | `--strict` | treat `warn` as a failure, not just `critical` |
 | `--allow a,b` | skip these inputs |
 | `--stale-days N` | threshold for `stale` (0 disables) |
@@ -113,6 +114,22 @@ flakeguard --json --strict                    # for CI
 | `--json` | machine-readable output |
 
 Exit codes: `0` clean, `1` the tool failed, `2` a problem was found.
+
+## Why `--diff` is not enough on its own
+
+Diff mode only looks at inputs that moved. That is correct as far as narHash
+goes, but it inverts the risk: **an input that stops moving is never looked at
+again**, and a pin nobody touches is precisely the one whose owner has had time
+to rename the account out from under it.
+
+A real example. A config pinning `github:edolstra/flake-compat` still resolves
+today, because GitHub redirects to `NixOS/flake-compat` after the transfer. A
+full scan flags it. A `--diff` scan never will, because that input has not
+moved in months and never will again.
+
+So `--diff` escalates to a full scan every `--full-every` days (7 by default),
+recording the timestamp under `~/.cache/flakeguard/last-full-run`. A corrupt or
+missing marker counts as "never": an extra scan is cheap, a skipped one is not.
 
 ## Wiring it into a NixOS rebuild
 
