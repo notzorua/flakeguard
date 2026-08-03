@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 )
 
 // Locked mirrors the "locked" block of a flake.lock node:
@@ -36,9 +37,15 @@ type Input struct {
 	Locked Locked
 }
 
-// IsGitHub reports whether we can check this input through the GitHub API.
-func (i Input) IsGitHub() bool {
-	return i.Locked.Type == "github" && i.Locked.Owner != "" && i.Locked.Repo != ""
+// HasForge reports whether this input names an owner/repo pair on some forge.
+// Whether that forge is one we can actually interrogate is decided by the
+// provider registry, not here.
+func (i Input) HasForge() bool {
+	switch i.Locked.Type {
+	case "github", "gitlab", "sourcehut":
+		return i.Locked.Owner != "" && i.Locked.Repo != ""
+	}
+	return false
 }
 
 // Slug renders the input's address for display.
@@ -46,8 +53,15 @@ func (i Input) Slug() string {
 	switch i.Locked.Type {
 	case "github":
 		return fmt.Sprintf("github:%s/%s", i.Locked.Owner, i.Locked.Repo)
-	case "gitlab", "sourcehut":
-		return fmt.Sprintf("%s:%s/%s", i.Locked.Type, i.Locked.Owner, i.Locked.Repo)
+	case "gitlab":
+		return fmt.Sprintf("gitlab:%s/%s", i.Locked.Owner, i.Locked.Repo)
+	case "sourcehut":
+		// sr.ht owners are conventionally written with a leading tilde.
+		owner := i.Locked.Owner
+		if !strings.HasPrefix(owner, "~") {
+			owner = "~" + owner
+		}
+		return fmt.Sprintf("sourcehut:%s/%s", owner, i.Locked.Repo)
 	case "":
 		return "(untyped)"
 	default:

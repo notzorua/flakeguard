@@ -109,18 +109,40 @@ func (p *printer) one(mark, color string, f Finding) {
 	fmt.Fprintln(p.w)
 }
 
+// skipped reports what was not covered.
+//
+// This is printed even on a clean run, because a silent pass over an input we
+// could not check reads exactly like a pass over one we checked and cleared.
+// Those are different claims and the output should not conflate them.
 func (p *printer) skipped(res *Result, verbose bool) {
-	if len(res.Skipped) == 0 {
+	if len(res.Skipped) == 0 && len(res.Partial) == 0 {
 		return
 	}
+
 	if !verbose {
+		var parts []string
+		if n := len(res.Skipped); n > 0 {
+			parts = append(parts, fmt.Sprintf("%d inputs not checked", n))
+		}
+		if n := len(res.Partial); n > 0 {
+			parts = append(parts, fmt.Sprintf("%d forges partly checked", n))
+		}
 		fmt.Fprintf(p.w, "%s\n",
-			p.c(colDim, fmt.Sprintf("%d inputs not checked (use -v)", len(res.Skipped))))
+			p.c(colDim, strings.Join(parts, ", ")+" (use -v)"))
 		return
 	}
-	fmt.Fprintf(p.w, "%s\n", p.c(colDim, "not checked:"))
-	for _, s := range res.Skipped {
-		fmt.Fprintf(p.w, "%s\n", p.c(colDim, "  "+s))
+
+	if len(res.Skipped) > 0 {
+		fmt.Fprintf(p.w, "%s\n", p.c(colDim, "not checked:"))
+		for _, s := range res.Skipped {
+			fmt.Fprintf(p.w, "%s\n", p.c(colDim, "  "+s))
+		}
+	}
+	if len(res.Partial) > 0 {
+		fmt.Fprintf(p.w, "%s\n", p.c(colDim, "reduced coverage:"))
+		for _, s := range res.Partial {
+			fmt.Fprintf(p.w, "%s\n", p.c(colDim, "  "+s))
+		}
 	}
 }
 

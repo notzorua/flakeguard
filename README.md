@@ -68,6 +68,43 @@ config gets switched off within a week, and then it protects nobody.
 `owner_reborn` is the one that matters. The rest are useful, but that rule is
 what actually catches the attack.
 
+## Forge coverage
+
+Coverage is uneven, and the tool says so rather than letting a quiet run pass
+for a thorough one.
+
+| | GitHub | GitLab | SourceHut |
+|---|:---:|:---:|:---:|
+| `repo_gone` | yes | yes | yes |
+| `moved` | yes | yes | — |
+| `archived` | yes | yes | — |
+| `stale` | yes | yes | yes |
+| `owner_gone` | yes | with token | — |
+| **`owner_reborn`** | **yes** | **with token** | **—** |
+
+The gaps are not oversights, they are what each forge publishes.
+
+**GitHub** puts account creation dates behind no authentication at all, which
+is the single fact `owner_reborn` rests on: nobody can have pushed a commit
+from an account that did not exist yet.
+
+**GitLab** serves project metadata publicly, so renames and archival work
+unauthenticated. Account creation dates are a different story — the
+single-user endpoint requires a signed-in request, and the public list
+endpoint returns a trimmed set of fields without `created_at`. Set
+`GITLAB_TOKEN` and the flagship rule works there too.
+
+**SourceHut** keeps its metadata behind a GraphQL API that wants a personal
+token for every call, and publishes no account creation date at any tier.
+Demanding a token to answer "does this URL still resolve" is a bad trade, so
+this provider does one HTTP `HEAD` and reports existence only. That still
+covers the precondition for a hijack — a freed namespace — without claiming
+more than it knows.
+
+Runs against a partly-covered forge print a `reduced coverage` note. A silent
+pass over an input nobody could check reads exactly like a pass over one that
+was checked and cleared, and those are different claims.
+
 ## Install
 
 ```bash
@@ -92,6 +129,14 @@ export GITHUB_TOKEN=$(gh auth token)
 ```
 
 flakeguard also tries `gh auth token` itself when the variable is unset.
+
+For GitLab, set `GITLAB_TOKEN` (or run in CI, where `CI_JOB_TOKEN` is picked
+up automatically) to enable the owner-age rules. Without it GitLab inputs are
+still checked for deletion, renames and archival.
+
+Self-hosted instances are supported through `GITHUB_API_URL`, `GITLAB_API_URL`
+and `SOURCEHUT_URL`.
+
 Responses are cached for 24 hours under `~/.cache/flakeguard`.
 
 ## Usage
@@ -172,9 +217,9 @@ flakeguard blocks it if an input now resolves to a hijacked address.
 
 ## Limitations
 
-- Only `github` inputs are checked. Others (`gitlab`, `sourcehut`,
-  `git+https`, tarballs) are listed explicitly as unchecked rather than
-  silently passed over.
+- `github`, `gitlab` and `sourcehut` inputs are checked, with the coverage
+  differences listed above. Everything else (`git+https`, tarballs, path
+  inputs) is listed explicitly as unchecked rather than silently passed over.
 - If the network or the API is unavailable, flakeguard exits `1`, not `0`.
   Silently skipping a security check is worse than failing loudly.
 - `moved` fires on benign renames too. That is deliberate: after a rename the

@@ -11,7 +11,7 @@ import (
 // fakeGitHub spins up a stub in place of the real API.
 // repos: "owner/repo" -> JSON, users: "login" -> JSON.
 // A missing key yields 404, which is what "deleted" looks like.
-func fakeGitHub(t *testing.T, repos, users map[string]string) *Client {
+func fakeGitHub(t *testing.T, repos, users map[string]string) Providers {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +37,7 @@ func fakeGitHub(t *testing.T, repos, users map[string]string) *Client {
 	c := NewClient(t.TempDir(), time.Hour)
 	c.SetBaseURL(srv.URL)
 	c.NoCache = true
-	return c
+	return Providers{c.Kind(): c}
 }
 
 func input(name, owner, repo string, pinned time.Time) Input {

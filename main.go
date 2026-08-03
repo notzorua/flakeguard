@@ -94,19 +94,20 @@ func run() int {
 		}
 	}
 
-	gh := NewClient(cacheDir, 24*time.Hour)
-	gh.NoCache = *noCache
+	provs := DefaultProviders(cacheDir, 24*time.Hour, *noCache)
 
-	res, err := Check(inputs, gh, Options{
+	res, err := Check(inputs, provs, Options{
 		StaleDays: *staleDays,
 		Allow:     parseAllow(*allowCSV),
 	})
 	if err != nil {
 		if errors.Is(err, ErrRateLimited) {
-			fmt.Fprintln(os.Stderr, "flakeguard: GitHub API rate limit exhausted.")
-			if !gh.HasToken() {
-				fmt.Fprintln(os.Stderr, "  Without a token the limit is 60 requests per hour. Set one:")
-				fmt.Fprintln(os.Stderr, "    export GITHUB_TOKEN=$(gh auth token)")
+			fmt.Fprintln(os.Stderr, "flakeguard: API rate limit exhausted.")
+			if gh, ok := provs.For("github"); ok {
+				if c, isGH := gh.(*Client); isGH && !c.HasToken() {
+					fmt.Fprintln(os.Stderr, "  Without a token GitHub allows 60 requests per hour. Set one:")
+					fmt.Fprintln(os.Stderr, "    export GITHUB_TOKEN=$(gh auth token)")
+				}
 			}
 			return exitError
 		}
