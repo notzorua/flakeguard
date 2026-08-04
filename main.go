@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 // Exit codes. The whole shell and CI integration rests on these: 2 is kept
 // separate from 1 because "found a problem" and "the tool itself broke" are

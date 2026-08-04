@@ -43,10 +43,10 @@ func TestParseLockSkipsRoot(t *testing.T) {
 	if inputs[0].Name != "nixpkgs" || inputs[1].Name != "tarball" {
 		t.Fatalf("inputs must be sorted: %v %v", inputs[0].Name, inputs[1].Name)
 	}
-	if !inputs[0].HasForge() {
+	if !inputs[0].Addressable() {
 		t.Error("nixpkgs must be recognised as github")
 	}
-	if inputs[1].HasForge() {
+	if inputs[1].Addressable() {
 		t.Error("tarball must not be recognised as github")
 	}
 	if got := inputs[0].Slug(); got != "github:NixOS/nixpkgs" {

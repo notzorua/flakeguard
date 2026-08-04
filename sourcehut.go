@@ -37,8 +37,9 @@ func (c *SourceHutClient) Limits() string {
 
 func (c *SourceHutClient) SetBaseURL(u string) { c.baseURL = strings.TrimSuffix(u, "/") }
 
-func (c *SourceHutClient) Repo(owner, repo string) (RepoStatus, error) {
+func (c *SourceHutClient) Repo(loc Locked) (RepoStatus, error) {
 	var out RepoStatus
+	owner, repo := loc.Owner, loc.Repo
 
 	// sr.ht owners carry a leading tilde; flake.lock may or may not include it.
 	if !strings.HasPrefix(owner, "~") {

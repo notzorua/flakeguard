@@ -73,14 +73,14 @@ what actually catches the attack.
 Coverage is uneven, and the tool says so rather than letting a quiet run pass
 for a thorough one.
 
-| | GitHub | GitLab | SourceHut |
-|---|:---:|:---:|:---:|
-| `repo_gone` | yes | yes | yes |
-| `moved` | yes | yes | — |
-| `archived` | yes | yes | — |
-| `stale` | yes | yes | yes |
-| `owner_gone` | yes | with token | — |
-| **`owner_reborn`** | **yes** | **with token** | **—** |
+| | GitHub | GitLab | SourceHut | git+https |
+|---|:---:|:---:|:---:|:---:|
+| `repo_gone` | yes | yes | yes | yes |
+| `moved` | yes | yes | — | — |
+| `archived` | yes | yes | — | — |
+| `stale` | yes | yes | yes | yes |
+| `owner_gone` | yes | with token | — | — |
+| **`owner_reborn`** | **yes** | **with token** | **—** | **—** |
 
 The gaps are not oversights, they are what each forge publishes.
 
@@ -100,6 +100,22 @@ Demanding a token to answer "does this URL still resolve" is a bad trade, so
 this provider does one HTTP `HEAD` and reports existence only. That still
 covers the precondition for a hijack — a freed namespace — without claiming
 more than it knows.
+
+**Plain git remotes** (`git+https://`) have no forge behind them at all: no
+account, no rename history, no archival flag. What they do have is
+`git ls-remote`, which needs no API and no token, and answers the one question
+that still matters — does this remote still exist.
+
+Note what is deliberately absent: flakeguard does not report whether the pinned
+revision is still present. `git ls-remote` lists ref tips only, so a perfectly
+healthy commit a few deep in a branch's history simply is not in the output.
+Treating that absence as evidence would fire on nearly every input.
+
+One security note, since the URL comes from a file a pull request can edit:
+git's `ext::` transport executes a shell command by design, so
+`ext::sh -c whoami` is a valid remote as far as git is concerned. Only `http`
+and `https` are accepted; everything else is refused before it reaches the git
+binary.
 
 Runs against a partly-covered forge print a `reduced coverage` note. A silent
 pass over an input nobody could check reads exactly like a pass over one that
@@ -217,9 +233,9 @@ flakeguard blocks it if an input now resolves to a hijacked address.
 
 ## Limitations
 
-- `github`, `gitlab` and `sourcehut` inputs are checked, with the coverage
-  differences listed above. Everything else (`git+https`, tarballs, path
-  inputs) is listed explicitly as unchecked rather than silently passed over.
+- `github`, `gitlab`, `sourcehut` and `git+https` inputs are checked, with the
+  coverage differences listed above. Everything else (tarballs, path inputs)
+  is listed explicitly as unchecked rather than silently passed over.
 - If the network or the API is unavailable, flakeguard exits `1`, not `0`.
   Silently skipping a security check is worse than failing loudly.
 - `moved` fires on benign renames too. That is deliberate: after a rename the

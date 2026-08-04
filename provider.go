@@ -35,7 +35,7 @@ type Provider interface {
 	// sourcehut.
 	Kind() string
 
-	Repo(owner, repo string) (RepoStatus, error)
+	Repo(loc Locked) (RepoStatus, error)
 	Owner(login string) (OwnerStatus, error)
 
 	// Limits describes, in one short phrase, what this provider cannot check.
@@ -54,6 +54,8 @@ func (p Providers) For(kind string) (Provider, bool) {
 
 // DefaultProviders wires up every forge we support, sharing one cache.
 func DefaultProviders(cacheDir string, ttl time.Duration, noCache bool) Providers {
+	git := NewGitProvider()
+
 	gh := NewClient(cacheDir, ttl)
 	gh.NoCache = noCache
 
@@ -64,8 +66,9 @@ func DefaultProviders(cacheDir string, ttl time.Duration, noCache bool) Provider
 	sh.NoCache = noCache
 
 	return Providers{
-		gh.Kind(): gh,
-		gl.Kind(): gl,
-		sh.Kind(): sh,
+		git.Kind(): git,
+		gh.Kind():  gh,
+		gl.Kind():  gl,
+		sh.Kind():  sh,
 	}
 }

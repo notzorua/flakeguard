@@ -50,8 +50,9 @@ func (c *Client) SetBaseURL(u string) { c.baseURL = strings.TrimSuffix(u, "/") }
 // Without a token the limit is 60 requests per hour per IP; with one, 5000.
 func (c *Client) HasToken() bool { return c.hasAuth() }
 
-func (c *Client) Repo(owner, repo string) (RepoStatus, error) {
+func (c *Client) Repo(loc Locked) (RepoStatus, error) {
 	var out RepoStatus
+	owner, repo := loc.Owner, loc.Repo
 	status, body, err := c.get(fmt.Sprintf("%s/repos/%s/%s", c.baseURL, owner, repo),
 		map[string]string{"Accept": "application/vnd.github+json"})
 	if err != nil {

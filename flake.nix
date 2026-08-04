@@ -12,7 +12,7 @@
       packages = forAll (pkgs: {
         default = pkgs.buildGoModule {
           pname = "flakeguard";
-          version = "0.1.0";
+          version = "0.2.0";
           src = ./.;
 
           # The project has no external dependencies, only the Go standard

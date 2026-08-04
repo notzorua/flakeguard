@@ -55,8 +55,9 @@ func (c *GitLabClient) Limits() string {
 
 func (c *GitLabClient) SetBaseURL(u string) { c.baseURL = u }
 
-func (c *GitLabClient) Repo(owner, repo string) (RepoStatus, error) {
+func (c *GitLabClient) Repo(loc Locked) (RepoStatus, error) {
 	var out RepoStatus
+	owner, repo := loc.Owner, loc.Repo
 
 	// GitLab addresses a project by its URL-encoded full path, so the slash
 	// between owner and repo has to become %2F.

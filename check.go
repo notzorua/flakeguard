@@ -79,7 +79,7 @@ func Check(inputs []Input, provs Providers, opt Options) (*Result, error) {
 		}
 
 		prov, ok := provs.For(in.Locked.Type)
-		if !ok || in.Locked.Owner == "" || in.Locked.Repo == "" {
+		if !ok || !in.Addressable() {
 			res.Skipped = append(res.Skipped,
 				fmt.Sprintf("%s (type %q is not supported)", in.Name, in.Locked.Type))
 			res.Incomplete = true
@@ -119,7 +119,7 @@ func checkOne(in Input, prov Provider, opt Options) ([]Finding, error) {
 		})
 	}
 
-	repo, err := prov.Repo(in.Locked.Owner, in.Locked.Repo)
+	repo, err := prov.Repo(in.Locked)
 	if err != nil {
 		return nil, err
 	}
@@ -147,11 +147,13 @@ func checkOne(in Input, prov Provider, opt Options) ([]Finding, error) {
 		}
 	}
 
+	// Rules 3 and 3b need an account to ask about. Plain git remotes have no
+	// such concept, so they are skipped rather than guessed at.
 	// Rule 3, the important one. The owner's account is younger than the
 	// commit we pin. That is physically impossible: nobody could have pushed
 	// a commit from an account that did not exist yet. The name changed hands,
 	// which is exactly what repojacking looks like.
-	if in.Locked.LastModified > 0 {
+	if in.Locked.LastModified > 0 && in.Locked.Owner != "" {
 		owner, err := prov.Owner(in.Locked.Owner)
 		if err != nil {
 			return nil, err

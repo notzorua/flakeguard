@@ -37,13 +37,15 @@ type Input struct {
 	Locked Locked
 }
 
-// HasForge reports whether this input names an owner/repo pair on some forge.
-// Whether that forge is one we can actually interrogate is decided by the
-// provider registry, not here.
-func (i Input) HasForge() bool {
+// Addressable reports whether this input carries enough information to be
+// looked up at all. Forge inputs need an owner/repo pair; a plain git remote
+// needs only its URL.
+func (i Input) Addressable() bool {
 	switch i.Locked.Type {
 	case "github", "gitlab", "sourcehut":
 		return i.Locked.Owner != "" && i.Locked.Repo != ""
+	case "git":
+		return i.Locked.URL != ""
 	}
 	return false
 }
@@ -62,6 +64,8 @@ func (i Input) Slug() string {
 			owner = "~" + owner
 		}
 		return fmt.Sprintf("sourcehut:%s/%s", owner, i.Locked.Repo)
+	case "git":
+		return strings.TrimPrefix(i.Locked.URL, "git+")
 	case "":
 		return "(untyped)"
 	default:
