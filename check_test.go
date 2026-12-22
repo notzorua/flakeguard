@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -213,5 +215,28 @@ func TestNonGitHubInputIsSkippedHonestly(t *testing.T) {
 	}
 	if len(res.Findings) != 0 {
 		t.Fatalf("an uncheckable input must produce no findings: %+v", res.Findings)
+	}
+}
+
+// A failed check must name the input it failed on, and must stay recognisable
+// as a rate limit so that main can print the token hint.
+func TestErrorNamesInput(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(t.TempDir(), time.Hour)
+	c.SetBaseURL(srv.URL)
+	c.NoCache = true
+
+	_, err := Check([]Input{input("nixpkgs", "NixOS", "nixpkgs", time.Now())},
+		Providers{c.Kind(): c}, Options{})
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("expected ErrRateLimited, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "input nixpkgs (github:NixOS/nixpkgs)") {
+		t.Fatalf("error does not name the input: %v", err)
 	}
 }

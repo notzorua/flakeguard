@@ -86,9 +86,10 @@ func run() int {
 			}
 			inputs = DiffLocks(old, inputs)
 			if len(inputs) == 0 {
-				if *verbose {
-					fmt.Fprintln(os.Stderr, "flakeguard: no inputs changed")
-				}
+				// Said out loud even without -v: if the caller expected an
+				// update, identical lock files usually mean it failed.
+				fmt.Fprintln(os.Stderr,
+					"flakeguard: no inputs changed, nothing checked (if you expected an update, check that `nix flake update` succeeded)")
 				return exitOK
 			}
 		}
@@ -102,7 +103,7 @@ func run() int {
 	})
 	if err != nil {
 		if errors.Is(err, ErrRateLimited) {
-			fmt.Fprintln(os.Stderr, "flakeguard: API rate limit exhausted.")
+			fmt.Fprintln(os.Stderr, "flakeguard: check failed, inputs NOT verified:", err)
 			if gh, ok := provs.For("github"); ok {
 				if c, isGH := gh.(*Client); isGH && !c.HasToken() {
 					fmt.Fprintln(os.Stderr, "  Without a token GitHub allows 60 requests per hour. Set one:")
@@ -111,7 +112,7 @@ func run() int {
 			}
 			return exitError
 		}
-		fmt.Fprintln(os.Stderr, "flakeguard:", err)
+		fmt.Fprintln(os.Stderr, "flakeguard: check failed, inputs NOT verified:", err)
 		return exitError
 	}
 

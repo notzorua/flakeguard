@@ -88,7 +88,7 @@ func Check(inputs []Input, provs Providers, opt Options) (*Result, error) {
 
 		fs, err := checkOne(in, prov, opt)
 		if err != nil {
-			return res, err
+			return res, fmt.Errorf("input %s (%s): %w", in.Name, in.Slug(), err)
 		}
 		res.Findings = append(res.Findings, fs...)
 		res.Checked++

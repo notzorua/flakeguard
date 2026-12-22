@@ -200,11 +200,24 @@ The point is to sit between the update and the build:
 nixupd() {
   local dir=~/nixos-configuration
   cp "$dir/flake.lock" "$dir/flake.lock.bak"
-  nix flake update --flake "$dir"
 
-  if ! flakeguard --diff "$dir/flake.lock.bak" "$dir/flake.lock"; then
+  # Without this check a failed update leaves the lock file unchanged,
+  # flakeguard has nothing to compare, and the old system gets rebuilt.
+  if ! nix flake update --flake "$dir"; then
     mv "$dir/flake.lock.bak" "$dir/flake.lock"
-    echo "Update rolled back."
+    echo "nix flake update failed, nothing was built." >&2
+    return 1
+  fi
+
+  flakeguard --diff "$dir/flake.lock.bak" "$dir/flake.lock"
+  local rc=$?
+  if (( rc != 0 )); then
+    mv "$dir/flake.lock.bak" "$dir/flake.lock"
+    if (( rc == 2 )); then
+      echo "flakeguard found a problem, update rolled back." >&2
+    else
+      echo "flakeguard could not finish the check, update rolled back." >&2
+    fi
     return 1
   fi
 
